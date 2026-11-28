@@ -15,18 +15,17 @@ def accuracy(y_true, y_pred):
 
     return correct / len(y_true)
 
-def coverage(y_true, y_pred=None):
-    preds = y_pred if y_pred is not None else y_true
-    if not preds:
-        raise ValueError("Empty predictions")
+def coverage(y_true, y_pred):
+    if not y_true or len(y_true) != len(y_pred):
+        raise ValueError("Invalid lengths")
 
     predicted = 0
-    for pred in preds:
+    for pred in y_pred:
         top1 = _extract_top1(pred)
         if top1 is not None and top1 != "":
             predicted += 1
 
-    return predicted / len(preds)
+    return predicted / len(y_true)
 
 def mrr_at_1(y_true, y_pred):
     if not y_true or len(y_true) != len(y_pred):
