@@ -1,6 +1,6 @@
 import pandas as pd
 
-from src.evaluation.metrics import (
+from metrics import (
     accuracy,
     coverage,
     mrr_at_1
@@ -26,7 +26,8 @@ def build_baseline_mapping():
         mention_popularity
         .sort_values(
             "count",
-            ascending=False
+            ascending=False,
+            kind="stable"
         )
         .drop_duplicates(
             subset=["mention"]
@@ -47,33 +48,31 @@ def evaluate():
 
     baseline = build_baseline_mapping()
 
-    print("Loading test set...")
+    print(f"Baseline mappings: {len(baseline):,}")
+
+    print("\nLoading test set...")
 
     test_df = pd.read_csv(TEST_FILE)
 
-    y_true = []
-    y_pred = []
+    y_true = test_df["wikidata_id"].tolist()
 
-    for _, row in test_df.iterrows():
+    predictions = test_df["mention"].map(baseline)
 
-        mention = row["mention"]
+    predictions = (
+        predictions
+        .astype(object)
+        .where(predictions.notna(), None)
+    )
 
-        prediction = baseline.get(
-            mention,
-            None
-        )
+    y_pred = predictions.tolist()
 
-        y_true.append(
-            row["wikidata_id"]
-        )
+    print("\n||=== BASELINE RESULTS ===||")
 
-        y_pred.append(
-            prediction
-        )
+    print(f"Test examples: {len(test_df):,}")
+    print(f"Predictions: {sum(p is not None for p in y_pred):,}")
 
-    print("\nResults")
-    print("Accuracy:", accuracy(y_true, y_pred))
-    print("Coverage:", coverage(y_pred))
+    print("\nAccuracy:", accuracy(y_true, y_pred))
+    print("Coverage:", coverage(y_true, y_pred))
     print("MRR@1:", mrr_at_1(y_true, y_pred))
 
 if __name__ == "__main__":

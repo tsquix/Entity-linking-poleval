@@ -20,7 +20,8 @@ def build_popularity_baseline():
         mention_popularity
         .sort_values(
             "count",
-            ascending=False
+            ascending=False,
+            kind="stable"
         )
         .drop_duplicates(subset=['mention'])
     )
