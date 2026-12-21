@@ -1,7 +1,10 @@
-import torch
-from transformers import AutoTokenizer, AutoModel
-import pandas as pd
 import json
+
+import pandas as pd
+import torch
+from transformers import AutoModel, AutoTokenizer
+
+import wandb
 
 MODEL_NAME = "allegro/herbert-base-cased"
 
@@ -77,16 +80,59 @@ def rank_candidates(context_text, candidate_ids, id_to_label):
     return sorted(results, key=lambda x: x[1], reverse=True)
 
 
+def min_max_normalize(scores_dict):
+    if not scores_dict:
+        return {}
+    minDict = min(scores_dict.values())
+    maxDict = max(scores_dict.values())
+
+    def normalize(score):
+        if minDict == maxDict:
+            return 1
+        return (score - minDict) / (maxDict - minDict)
+
+    return {cand_id: normalize(score) for cand_id, score in scores_dict.items()}
+
+
+def custom_rank_candidates(
+    cand_list,
+    herbert_scores,
+    popularity_scores,
+    bm25_scores,
+    alpha=0.4,
+    beta=0.3,
+    gamma=0.3,
+):
+    results = []
+    for cand_id in cand_list:
+        herbert_score = herbert_scores.get(cand_id, 0)
+        pop_score = popularity_scores.get(cand_id, 0)
+        bm25_score = bm25_scores.get(cand_id, 0)
+
+        final_score = alpha * herbert_score + beta * pop_score + gamma * bm25_score
+
+        results.append((cand_id, final_score))
+
+    return sorted(results, key=lambda x: x[1], reverse=True)
+
+
 if __name__ == "__main__":
     df = pd.read_csv("data/processed/sample_candidates.csv")
 
-    for raw_candidates in df["candidate_ids"]:
-        parsed = parse_candidates(raw_candidates)
-
-    # test_labels = load_entity_labels("data/entities.jsonl", {"Q31"})
-    # print(test_labels)
-
     sample_df = df.head(50)
+
+    wandb.init(
+        project="tsquix-wsei-krak-w",
+        name="herbert-baseline-test",
+        config={
+            "model": MODEL_NAME,
+            "window_size": 250,
+            "sample_size": len(sample_df),
+            "alpha": 0.4,
+            "beta": 0.3,
+            "gamma": 0.3,
+        },
+    )
     needed_ids = set()
     for raw in sample_df["candidate_ids"]:
         needed_ids.update(parse_candidates(raw))
@@ -120,3 +166,11 @@ if __name__ == "__main__":
 
     accuracy = 100 * correct / total
     print(f"Accuracy {accuracy:.2f}% ({correct}/{total})")
+    wandb.log(
+        {
+            "accuracy_at_1": accuracy,
+            "correct": correct,
+            "total": total,
+        }
+    )
+    wandb.finish()
